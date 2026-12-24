@@ -181,6 +181,11 @@ class Geometry {
                 return;
             }
 
+            if(Math.abs(dist - this.arcRadius) > 20){
+                this.info.textContent = "click near the circle edge to set the end angle";
+                return ;
+            }
+
             let endAngle = Math.atan2(-dy, dx);
             let diff = this.getArcDiff(this.arcStartAngle, endAngle);
 
@@ -196,6 +201,93 @@ class Geometry {
                 startAngle: this.arcStartAngle,
                 diff: diff
             });
+
+            let count = this.arcs.length - 1;
+            let lastArc = this.arcs[count];
+
+            for(let i = 0; i < count; i++){
+                let oldArc = this.arcs[i];
+
+                if(oldArc.meet === true){
+                    continue;
+                }
+
+                let dx2 = oldArc.centerX - lastArc.centerX;
+                let dy2 = oldArc.centerY - lastArc.centerY;
+                let d = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+                let r1 = oldArc.radius;
+                let r2 = lastArc.radius;
+
+                if(d > 0 && d <= r1 + r2 && d >= Math.abs(r1 - r2)){
+                    let along = (r2 * r2 - r1 * r1 + d * d) / (2 * d);
+                    let hSq = r2 * r2 - along * along;
+                    
+                    if(hSq < 0){
+                        hSq = 0;
+                    }
+
+                    let h = Math.sqrt(hSq);
+                    let midX = lastArc.centerX + along * dx2 / d;
+                    let midY = lastArc.centerY + along * dy2 / d;
+                    let offX = -dy2 * h / d;
+                    let offY = dx2 * h / d;
+
+                    for(let k = 0; k < 2; k++){
+                        if(k === 1 && h <= 0.5){
+                            continue;
+                        }
+
+                        let px = midX + offX;
+                        let py = midY + offY;
+                        if(k === 1){
+                            px = midX - offX;
+                            py = midY - offY;
+                        }
+
+                        let angOld = Math.atan2(-(py - oldArc.centerY), px - oldArc.centerX);
+                        let relOld = this.getArcDiff(oldArc.startAngle, angOld);
+                        let onOld = false;
+                        if(oldArc.diff > 0){
+                            if(relOld >= -0.05 && relOld <= oldArc.diff + 0.05){
+                                onOld = true;
+                            }
+                        } else {
+                            if(relOld <= 0.05 && relOld >= oldArc.diff - 0.05){
+                                onOld = true;
+                            }
+                        }
+
+                        let angLast = Math.atan2(-(py - lastArc.centerY), px - lastArc.centerX);
+                        let relLast = this.getArcDiff(lastArc.startAngle, angLast);
+                        let onLast = false;
+                        if(lastArc.diff > 0){
+                            if(relLast >= -0.05 && relLast <= lastArc.diff + 0.05){
+                                onLast = true;
+                            }
+                        } else {
+                            if(relLast <= 0.05 && relLast >= lastArc.diff - 0.05){
+                                onLast = true;
+                            }
+                        }
+
+                        if(onOld === true && onLast === true){
+                            // this.arcs.push({
+                            //     centerX: px,
+                            //     centerY: py + 40,
+                            //     radius: 40,
+                            //     startAngle: 0,
+                            //     diff: Math.PI,
+                            //     meet: true
+
+                                this.strokes.push([
+                                    {x: px - 15, y: py + 15},
+                                    {x: px + 15, y: py - 15}
+                                ]);
+                            // });
+                        }
+                    }
+                }
+            }
 
             this.centerX = null;
             this.centerY = null;
@@ -339,10 +431,16 @@ class Geometry {
         }
 
         if(this.centerX !== null && this.arcDrawing === true){
-             let dx = this.mouseX - this.centerX;
+            let dx = this.mouseX - this.centerX;
             let dy = this.mouseY - this.centerY;
             let endAngle = Math.atan2(-dy, dx);
             let diff = this.getArcDiff(this.arcStartAngle, endAngle);
+            let arcEndAngle = this.arcStartAngle + diff;
+
+            let startX = this.centerX + this.arcRadius * Math.cos(this.arcStartAngle);
+            let startY = this.centerY - this.arcRadius * Math.sin(this.arcStartAngle);
+            let endX = this.centerX + this.arcRadius * Math.cos(arcEndAngle);
+            let endY = this.centerY  - this.arcRadius * Math.sin(arcEndAngle);
 
             this.ctx.beginPath();
             this.ctx.arc(
@@ -350,21 +448,21 @@ class Geometry {
                 this.centerY,
                 this.arcRadius,
                 -this.arcStartAngle,
-                -this.arcStartAngle - diff,
+                // -this.arcStartAngle - diff,
+                -arcEndAngle,
                 diff > 0
             );
             this.ctx.stroke();
 
             this.ctx.beginPath();
             this.ctx.moveTo(this.centerX, this.centerY);
-            this.ctx.lineTo(this.centerX + this.arcRadius * Math.cos(this.arcStartAngle),
-                            this.centerY - this.arcRadius * Math.sin(this.arcStartAngle));
+            this.ctx.lineTo(startX, startY);
             this.ctx.stroke();
 
 
             this.ctx.beginPath();
             this.ctx.moveTo(this.centerX, this.centerY);
-            this.ctx.lineTo(this.mouseX, this.mouseY);
+            this.ctx.lineTo(endX, endY);
             this.ctx.stroke();
 
             this.ctx.beginPath();
@@ -378,11 +476,11 @@ class Geometry {
             this.ctx.textAlign = "center";
             this.ctx.textBaseline = "middle";
 
-            let labelAngle = this.arcStartAngle + diff;
-            let labelX = this.centerX + (this.arcRadius + 25) * Math.cos(labelAngle);
-            let labelY = this.centerY - (this.arcRadius + 25) * Math.sin(labelAngle);
+            // let labelAngle = this.arcStartAngle + diff;
+            let labelX = this.centerX + (this.arcRadius + 25) * Math.cos(arcEndAngle);
+            let labelY = this.centerY - (this.arcRadius + 25) * Math.sin(arcEndAngle);
 
-            this.ctx.fillText(Math.round(degrees) + "°", labelX, labelX);
+            this.ctx.fillText(Math.round(degrees) + "°", labelX, labelY);
         }
 
         if(this.mode === "protractor"){
